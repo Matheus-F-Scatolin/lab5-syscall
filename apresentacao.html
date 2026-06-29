@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab 5: Syscalls no Kernel Linux</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0e14; --bg2:#0e141d; --card:#141c28; --card2:#101724;
+    --border:#223044; --border2:#2c3e57;
+    --text:#e8eef6; --muted:#9bb0c6; --dim:#6b7e95;
+    --accent:#2dd4bf; --accent2:#38bdf8; --accent-d:#0f3d39;
+    --cmd:#070b11; --ok:#34d399; --warn:#fbbf24;
+    --radius:16px; --radius-sm:10px;
+    --font:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--font); background:var(--bg); color:var(--text);
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+    background-image:radial-gradient(1200px 600px at 80% -10%, rgba(45,212,191,.08), transparent 60%),
+                     radial-gradient(900px 500px at -10% 110%, rgba(56,189,248,.07), transparent 55%);
+  }
+  #bar{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0;z-index:50;transition:width .3s ease}
+
+  .deck{height:100vh;display:flex;align-items:center;justify-content:center;padding:64px 28px 96px}
+  .slide{display:none;width:100%;max-width:1000px;animation:fade .45s ease}
+  .slide.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.slide{animation:none}#bar{transition:none}}
+
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:18px}
+  .kicker svg{width:16px;height:16px}
+  h1{font-size:46px;line-height:1.08;font-weight:700;letter-spacing:-.02em}
+  h2{font-size:32px;line-height:1.15;font-weight:700;letter-spacing:-.01em;margin-bottom:8px}
+  .lead{font-size:18px;color:var(--muted);line-height:1.65;margin-top:14px;max-width:760px}
+  p{line-height:1.65}
+  b,strong{font-weight:600;color:#fff}
+  .accent{color:var(--accent)}
+
+  .cmds{margin-top:24px;display:flex;flex-direction:column;gap:9px}
+  .cmd-h{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:2px}
+  .cmd-h svg{width:15px;height:15px}
+  .cmd{display:flex;align-items:center;gap:12px;background:var(--cmd);border:1px solid var(--border);border-radius:var(--radius-sm);
+       padding:12px 12px 12px 16px;transition:border-color .2s ease}
+  .cmd:hover{border-color:var(--border2)}
+  .cmd code{font-family:var(--mono);font-size:15px;color:#d7e4f4;white-space:pre;overflow-x:auto;flex:1}
+  .cmd code .p{color:var(--accent)}
+  .copy{flex:none;display:inline-flex;align-items:center;gap:7px;cursor:pointer;border:1px solid var(--border2);
+        background:#0d1622;color:var(--muted);font-family:var(--font);font-size:12.5px;font-weight:600;
+        padding:7px 11px;border-radius:8px;transition:all .18s ease}
+  .copy:hover{background:#13202f;color:#fff;border-color:var(--accent)}
+  .copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .copy svg{width:15px;height:15px}
+  .copy.done{color:var(--ok);border-color:var(--ok)}
+
+  .filecard{margin-top:22px;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  .fhead{display:flex;align-items:center;gap:11px;padding:15px 18px;border-bottom:1px solid var(--border);background:#0f1825}
+  .fhead svg{width:18px;height:18px;color:var(--accent)}
+  .fname{font-family:var(--mono);font-size:15px;font-weight:600;color:#fff}
+  .badge{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:var(--accent-d);padding:4px 9px;border-radius:999px}
+  .frow{padding:14px 18px}
+  .frow + .frow{border-top:1px solid var(--border)}
+  .frow .t{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:5px}
+  .frow p{font-size:16px;color:var(--text)}
+  .frow code{font-family:var(--mono);font-size:14px;background:#0c1420;border:1px solid var(--border);padding:1px 6px;border-radius:6px;color:#bfe9e2}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
+  .tile{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 16px}
+  .tile .fn{font-family:var(--mono);font-size:13.5px;color:var(--accent2);font-weight:600}
+  .tile p{font-size:14.5px;color:var(--muted);margin-top:5px}
+  .badges{display:flex;flex-wrap:wrap;gap:9px;margin-top:26px}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;color:var(--muted);background:var(--card);border:1px solid var(--border);padding:8px 13px;border-radius:999px}
+  .chip svg{width:15px;height:15px;color:var(--accent)}
+
+  .nav{position:fixed;bottom:0;left:0;right:0;height:64px;display:flex;align-items:center;justify-content:space-between;
+       padding:0 22px;background:linear-gradient(0deg,var(--bg),transparent);z-index:40}
+  .nav-btn{display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--border2);background:var(--card);
+           color:var(--text);font-family:var(--font);font-size:14px;font-weight:600;padding:9px 15px;border-radius:10px;transition:all .18s ease}
+  .nav-btn:hover{border-color:var(--accent);background:#13202f}
+  .nav-btn:disabled{opacity:.32;cursor:not-allowed}
+  .nav-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .nav-btn svg{width:17px;height:17px}
+  .dots{display:flex;gap:8px;align-items:center}
+  .dot{width:9px;height:9px;border-radius:999px;background:var(--border2);border:none;cursor:pointer;padding:0;transition:all .2s ease}
+  .dot.on{background:var(--accent);transform:scale(1.25)}
+  .count{font-family:var(--mono);font-size:13px;color:var(--dim);min-width:54px;text-align:center}
+
+  @media (max-width:680px){
+    h1{font-size:32px} h2{font-size:24px} .grid{grid-template-columns:1fr}
+    .deck{padding:56px 16px 84px} .cmd code{font-size:13.5px} .dots{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="deck">
+
+  <!-- 1 · CAPA -->
+  <section class="slide active">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7l5 5-5 5M13 17h6"/></svg>Sistemas Operacionais · Lab 5</div>
+    <h1>Chamadas de sistema<br>no <span class="accent">Kernel Linux</span></h1>
+    <p class="lead">Syscalls próprias que fazem get/set de uma variável no kernel, mais um extra que rastreia quem gravou e quando. Tudo num kernel compilado por nós, rodando isolado.</p>
+    <div class="badges">
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>Linux 6.12 (LTS)</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>arm64 (aarch64)</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>QEMU · VM isolada</span>
+    </div>
+    <div style="margin-top:32px;display:flex;flex-direction:column;gap:6px;font-size:15.5px;color:var(--muted)">
+      <span>Matheus Ferracciú Scatolin <span style="color:var(--dim);font-family:var(--mono)">RA 252099</span></span>
+      <span>Adriano Ribeiro Franulovic Campos <span style="color:var(--dim);font-family:var(--mono)">RA 173253</span></span>
+      <span>Tiago Perrupato Antunes <span style="color:var(--dim);font-family:var(--mono)">RA 194058</span></span>
+    </div>
+  </section>
+
+  <!-- 2 · OBJETIVO + IDEIA -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".5" fill="currentColor"/></svg>Objetivo</div>
+    <h2>A ideia em uma frase</h2>
+    <p class="lead">A <b>syscall</b> é a única porta de entrada controlada do <b>modo usuário</b> para o <b>modo kernel</b>. Um programa comum não pode tocar a memória do kernel direto; ele precisa pedir via syscall (como <code style="font-family:var(--mono);color:var(--accent2)">open</code>, <code style="font-family:var(--mono);color:var(--accent2)">read</code>, <code style="font-family:var(--mono);color:var(--accent2)">write</code>).</p>
+    <p class="lead">Nós criamos três portas dessas: <b class="accent">set_value</b> e <b class="accent">get_value</b> (o mínimo pedido) e a extra <b class="accent">get_info</b>.</p>
+  </section>
+
+  <!-- 3 · AMBIENTE -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/></svg>Ambiente</div>
+    <h2>Onde isso roda</h2>
+    <p class="lead">São duas camadas de Linux, com isolamento total em relação ao host:</p>
+    <div class="grid">
+      <div class="tile"><span class="fn">VM Lima (build)</span><p>Ubuntu arm64, virtualização nativa da Apple. Aqui compilamos o kernel.</p></div>
+      <div class="tile"><span class="fn">Guest QEMU (nosso kernel)</span><p>Roda o <code style="font-family:var(--mono)">6.12.0-lab5-matheus</code> que compilamos. É aqui que as syscalls existem.</p></div>
+    </div>
+  </section>
+
+  <!-- 4 · ARQUIVOS MODIFICADOS -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7l2 2h7v12H4z"/></svg>Arquivos modificados</div>
+    <h2>Uma syscall = várias peças</h2>
+    <p class="lead">Adicionar uma syscall exige mexer em vários arquivos, porque cada um cuida de uma parte do registro.</p>
+    <div class="grid">
+      <div class="tile"><span class="fn">scripts/syscall.tbl</span><p>dá o número (463, 464, 465)</p></div>
+      <div class="tile"><span class="fn">kernel/lab5_syscalls.c</span><p>a implementação (arquivo novo)</p></div>
+      <div class="tile"><span class="fn">include/linux/syscalls.h</span><p>os protótipos</p></div>
+      <div class="tile"><span class="fn">kernel/sys_ni.c</span><p>stubs de fallback</p></div>
+      <div class="tile"><span class="fn">kernel/Makefile</span><p>manda compilar o .c novo</p></div>
+      <div class="tile"><span class="fn">init/main.c</span><p>printk de boot (Lab 4)</p></div>
+    </div>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comandos</div>
+      <div class="cmd"><code><span class="p">cd</span> ~/kernel/linux</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+      <div class="cmd"><code><span class="p">git</span> diff --stat</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+      <div class="cmd"><code><span class="p">git</span> diff scripts/syscall.tbl</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 5 · lab5_syscalls.c -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7l2 2h7v12H4z"/></svg>A implementação</div>
+    <h2>O coração</h2>
+    <div class="filecard">
+      <div class="fhead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg><span class="fname">kernel/lab5_syscalls.c</span><span class="badge">novo</span></div>
+      <div class="frow"><span class="t">O que fizemos</span><p>As 3 syscalls com <code>SYSCALL_DEFINE</code>. O <code>set</code> guarda o valor + <code>current-&gt;pid</code> e <code>current-&gt;comm</code>; o <code>get</code> e o <code>get_info</code> devolvem dados com <code>copy_to_user</code>.</p></div>
+      <div class="frow"><span class="t">Por quê</span><p>É onde o código realmente roda em modo kernel. O <code>copy_to_user</code> é o acesso seguro à memória do usuário, e o <code>current</code> dá acesso ao contexto do processo que chamou.</p></div>
+    </div>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comando (ou abrir no VSCode)</div>
+      <div class="cmd"><code><span class="p">cat</span> ~/kernel/linux/kernel/lab5_syscalls.c</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 6 · test_info.c -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7l2 2h7v12H4z"/></svg>Programa de teste</div>
+    <h2>O teste em espaço de usuário</h2>
+    <div class="filecard">
+      <div class="fhead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg><span class="fname">test_info.c</span><span class="badge">teste</span></div>
+      <div class="frow"><span class="t">O que fizemos</span><p>Um programa comum que chama as syscalls pela função <code>syscall(numero, ...)</code>. Tem modo <code>set</code> e <code>get</code> separados.</p></div>
+      <div class="frow"><span class="t">Por quê</span><p>Prova que dá pra usar as syscalls do espaço de usuário. Rodando <code>set</code> num processo e <code>get</code> em outro, mostramos que o estado é <b>compartilhado no kernel</b>.</p></div>
+    </div>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comando</div>
+      <div class="cmd"><code><span class="p">cat</span> ~/kernel/test_info.c</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 7 · BOOT QEMU -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-14 9z"/></svg>Demonstração</div>
+    <h2>Bootar o nosso kernel</h2>
+    <p class="lead">Ainda na VM Lima, subimos o kernel que compilamos dentro do QEMU. O prompt vai virar <code style="font-family:var(--mono);color:var(--accent)">lab5#</code>. Aí estamos dentro do nosso kernel.</p>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comandos</div>
+      <div class="cmd"><code><span class="p">cd</span> ~/kernel</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+      <div class="cmd"><code>./run_qemu.sh shell</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 8 · PROVAR KERNEL -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>Demonstração · Lab 4</div>
+    <h2>Provar que é o nosso kernel</h2>
+    <p class="lead">O nome <code style="font-family:var(--mono);color:var(--accent)">6.12.0-lab5-matheus</code> mostra que é o kernel que compilamos; o <code style="font-family:var(--mono)">dmesg</code> mostra a mensagem que adicionamos no boot.</p>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comandos (dentro do guest)</div>
+      <div class="cmd"><code><span class="p">uname</span> -a</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+      <div class="cmd"><code><span class="p">dmesg</span> | grep -i lab5</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 9 · BÁSICO -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7l5 5-5 5M13 17h6"/></svg>Demonstração · Lab 5</div>
+    <h2>O get/set básico</h2>
+    <p class="lead">Grava 1234 com o <b>set</b>, lê de volta com o <b>get</b>, e confere. O próprio kernel imprime mensagens, o que prova que a execução entrou no nosso código em modo kernel.</p>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comando (dentro do guest)</div>
+      <div class="cmd"><code>/root/test_syscalls 1234</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 10 · EXTRA -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.4H22l-6 4.4 2.3 7.2L12 16.6 5.7 21l2.3-7.2-6-4.4h7.6z"/></svg>Demonstração · o extra</div>
+    <h2>Quem gravou e quando</h2>
+    <p class="lead">Um processo grava o valor; <b>outro processo</b> (PID diferente) consulta e vê quem gravou e há quantos segundos, mesmo depois do primeiro ter terminado.</p>
+    <div class="cmds">
+      <div class="cmd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Comandos (um por vez)</div>
+      <div class="cmd"><code>/root/test_info set 99</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+      <div class="cmd"><code>/root/test_info get</code><button class="copy" onclick="cp(this)">{copy}</button></div>
+    </div>
+  </section>
+
+  <!-- 11 · FIM -->
+  <section class="slide">
+    <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>Encerramento</div>
+    <h2>Resumindo</h2>
+    <p class="lead">Compilamos e rodamos um kernel Linux customizado, com <b>três syscalls próprias</b>, indo além do mínimo pedido, tudo num Mac, com risco zero, dentro de uma VM.</p>
+    <p class="lead" style="color:var(--accent);font-weight:600;margin-top:22px">Obrigado!</p>
+  </section>
+
+</div>
+
+<div class="nav">
+  <button class="nav-btn" id="prev" onclick="go(-1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>Anterior</button>
+  <div class="dots" id="dots"></div>
+  <div style="display:flex;align-items:center;gap:14px">
+    <span class="count" id="count"></span>
+    <button class="nav-btn" id="next" onclick="go(1)">Próximo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+</div>
+
+<script>
+  const COPY_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+  const CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l4 4L19 7"/></svg>';
+  document.querySelectorAll('.copy').forEach(b=>{ b.innerHTML=COPY_SVG+'<span>Copiar</span>'; });
+
+  function cp(btn){
+    const txt = btn.parentElement.querySelector('code').innerText;
+    const done = ()=>{ btn.classList.add('done'); btn.innerHTML=CHECK_SVG+'<span>Copiado</span>';
+      setTimeout(()=>{ btn.classList.remove('done'); btn.innerHTML=COPY_SVG+'<span>Copiar</span>'; },1400); };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done).catch(()=>fallback(txt,done));
+    } else { fallback(txt,done); }
+  }
+  function fallback(txt,done){
+    const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try{ document.execCommand('copy'); done(); }catch(e){} document.body.removeChild(ta);
+  }
+
+  const slides=[...document.querySelectorAll('.slide')];
+  let cur=0;
+  const dotsEl=document.getElementById('dots');
+  slides.forEach((_,i)=>{ const d=document.createElement('button'); d.className='dot'+(i===0?' on':''); d.setAttribute('aria-label','Slide '+(i+1)); d.onclick=()=>show(i); dotsEl.appendChild(d); });
+  const dots=[...document.querySelectorAll('.dot')];
+
+  function show(i){
+    cur=Math.max(0,Math.min(slides.length-1,i));
+    slides.forEach((s,k)=>s.classList.toggle('active',k===cur));
+    dots.forEach((d,k)=>d.classList.toggle('on',k===cur));
+    document.getElementById('bar').style.width=((cur+1)/slides.length*100)+'%';
+    document.getElementById('count').textContent=(cur+1)+' / '+slides.length;
+    document.getElementById('prev').disabled=cur===0;
+    document.getElementById('next').disabled=cur===slides.length-1;
+  }
+  function go(d){ show(cur+d); }
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown'){ e.preventDefault(); go(1); }
+    else if(e.key==='ArrowLeft'||e.key==='PageUp'){ e.preventDefault(); go(-1); }
+    else if(e.key==='Home'){ show(0); } else if(e.key==='End'){ show(slides.length-1); }
+  });
+  show(0);
+</script>
+</body>
+</html>

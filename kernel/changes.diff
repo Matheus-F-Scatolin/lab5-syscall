@@ -1,0 +1,64 @@
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index 575810492..a1c13877b 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -822,6 +822,10 @@ asmlinkage long sys_remap_file_pages(unsigned long start, unsigned long size,
+ 			unsigned long prot, unsigned long pgoff,
+ 			unsigned long flags);
+ asmlinkage long sys_mseal(unsigned long start, size_t len, unsigned long flags);
++asmlinkage long sys_set_value(long val);
++asmlinkage long sys_get_value(long __user *out);
++struct lab5_info;
++asmlinkage long sys_get_info(struct lab5_info __user *info);
+ asmlinkage long sys_mbind(unsigned long start, unsigned long len,
+ 				unsigned long mode,
+ 				const unsigned long __user *nmask,
+diff --git a/init/main.c b/init/main.c
+index c4778edae..35615c744 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -1488,6 +1488,7 @@ static int __ref kernel_init(void *unused)
+ 	numa_default_policy();
+ 
+ 	rcu_end_inkernel_boot();
++	pr_info("lab5: ##### kernel customizado (Matheus) carregado #####\n");
+ 
+ 	do_sysctl_args();
+ 
+diff --git a/kernel/Makefile b/kernel/Makefile
+index 87866b037..fb31f4613 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -42,6 +42,7 @@ KMSAN_SANITIZE_kcov.o := n
+ CFLAGS_kcov.o := $(call cc-option, -fno-conserve-stack) -fno-stack-protector
+ 
+ obj-y += sched/
++obj-y += lab5_syscalls.o
+ obj-y += locking/
+ obj-y += power/
+ obj-y += printk/
+diff --git a/kernel/sys_ni.c b/kernel/sys_ni.c
+index c00a86931..0d4a2e9c3 100644
+--- a/kernel/sys_ni.c
++++ b/kernel/sys_ni.c
+@@ -195,6 +195,9 @@ COND_SYSCALL(move_pages);
+ COND_SYSCALL(set_mempolicy_home_node);
+ COND_SYSCALL(cachestat);
+ COND_SYSCALL(mseal);
++COND_SYSCALL(set_value);
++COND_SYSCALL(get_value);
++COND_SYSCALL(get_info);
+ 
+ COND_SYSCALL(perf_event_open);
+ COND_SYSCALL(accept4);
+diff --git a/scripts/syscall.tbl b/scripts/syscall.tbl
+index 845e24eb3..6001e69b5 100644
+--- a/scripts/syscall.tbl
++++ b/scripts/syscall.tbl
+@@ -403,3 +403,6 @@
+ 460	common	lsm_set_self_attr		sys_lsm_set_self_attr
+ 461	common	lsm_list_modules		sys_lsm_list_modules
+ 462	common	mseal				sys_mseal
++463	common	set_value			sys_set_value
++464	common	get_value			sys_get_value
++465	common	get_info			sys_get_info

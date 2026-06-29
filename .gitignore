@@ -1,0 +1,13 @@
+# Claude Code local
+.claude/
+
+# binarios compilados do teste
+test_syscalls
+*.o
+
+# artefatos de build/rootfs (nao versionar; sao grandes)
+*.raw
+mnt_partition/
+linux/
+
+.DS_Store
